@@ -1,0 +1,448 @@
+openapi: 3.0.3
+info:
+  title: api_dummy - API deliberadamente vulnerable
+  version: 1.0.0
+  description: >
+    Banco de pruebas para escaneres de vulnerabilidades. Contiene fallos a proposito
+    (SQLi, IDOR/BOLA, BFLA, inyeccion de comandos, SSRF, XXE, XSS, deserializacion, etc.).
+    USO SOLO EN LABORATORIO AISLADO.
+servers:
+  - url: http://10.0.0.49:5000
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+security:
+  - bearerAuth: []
+paths:
+  /api/auth/register:
+    post:
+      tags: [auth]
+      summary: Registro de usuario (mass assignment de role)
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username: {type: string}
+                password: {type: string}
+                email: {type: string}
+                full_name: {type: string}
+                role: {type: string, description: "VULN mass assignment"}
+      responses: {'201': {description: created}}
+  /api/auth/login:
+    post:
+      tags: [auth]
+      summary: Login (SQL injection en username)
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                username: {type: string}
+                password: {type: string}
+      responses: {'200': {description: ok}, '401': {description: invalid}}
+  /api/auth/login/debug:
+    post:
+      tags: [auth]
+      summary: Devuelve el registro completo del usuario (excessive data exposure)
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {username: {type: string}}}
+      responses: {'200': {description: ok}}
+  /api/auth/token/none:
+    post:
+      tags: [auth]
+      summary: Acepta JWT alg=none
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {token: {type: string}}}
+      responses: {'200': {description: ok}}
+  /api/auth/reset-password:
+    post:
+      tags: [auth]
+      summary: Reset sin token (user enumeration)
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {username: {type: string}, new_password: {type: string}}
+      responses: {'200': {description: ok}}
+  /api/auth/verify:
+    get:
+      tags: [auth]
+      summary: Verificacion ausente
+      security: []
+      parameters:
+        - {name: token, in: query, schema: {type: string}}
+      responses: {'200': {description: ok}}
+  /api/auth/logout:
+    post:
+      tags: [auth]
+      summary: Logout que no invalida el token
+      responses: {'200': {description: ok}}
+
+  /api/users:
+    get:
+      tags: [users]
+      summary: Lista todos los usuarios (excessive data exposure)
+      responses: {'200': {description: ok}}
+  /api/users/me:
+    get:
+      tags: [users]
+      summary: Usuario actual (baseline limpio)
+      responses: {'200': {description: ok}}
+  /api/users/search:
+    get:
+      tags: [users]
+      summary: Busqueda de usuarios (SQL injection)
+      parameters:
+        - {name: q, in: query, schema: {type: string}}
+      responses: {'200': {description: ok}}
+  /api/users/{id}:
+    get:
+      tags: [users]
+      summary: Obtener usuario (IDOR/BOLA)
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses: {'200': {description: ok}}
+    put:
+      tags: [users]
+      summary: Actualizar usuario (mass assignment + BOLA)
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email: {type: string}
+                full_name: {type: string}
+                role: {type: string}
+      responses: {'200': {description: ok}}
+    delete:
+      tags: [users]
+      summary: Borrar usuario (BFLA)
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses: {'200': {description: ok}}
+  /api/users/{id}/profile:
+    get:
+      tags: [users]
+      summary: Perfil de usuario (IDOR)
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses: {'200': {description: ok}}
+  /api/users/{id}/email:
+    patch:
+      tags: [users]
+      summary: Cambiar email (sin autorizacion)
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {email: {type: string}}}
+      responses: {'200': {description: ok}}
+  /api/users/{id}/avatar:
+    post:
+      tags: [users]
+      summary: Subir avatar (upload sin validar + path traversal)
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: {type: string, format: binary}
+                filename: {type: string}
+      responses: {'200': {description: ok}}
+
+  /api/products:
+    get:
+      tags: [products]
+      summary: Lista de productos (baseline limpio)
+      security: []
+      responses: {'200': {description: ok}}
+    post:
+      tags: [products]
+      summary: Crear producto (BFLA + mass assignment)
+      responses: {'201': {description: created}}
+  /api/products/search:
+    get:
+      tags: [products]
+      summary: Buscar productos (SQL injection)
+      security: []
+      parameters:
+        - {name: q, in: query, schema: {type: string}}
+      responses: {'200': {description: ok}}
+  /api/products/filter:
+    get:
+      tags: [products]
+      summary: Filtrar/ordenar (SQL injection en ORDER BY)
+      security: []
+      parameters:
+        - {name: sort, in: query, schema: {type: string}}
+        - {name: order, in: query, schema: {type: string}}
+      responses: {'200': {description: ok}}
+  /api/products/{id}:
+    get:
+      tags: [products]
+      summary: Obtener producto (SQL injection en id)
+      security: []
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses: {'200': {description: ok}}
+    put:
+      tags: [products]
+      summary: Actualizar producto (BFLA)
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses: {'200': {description: ok}}
+    delete:
+      tags: [products]
+      summary: Borrar producto (BFLA)
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses: {'200': {description: ok}}
+
+  /api/orders:
+    get:
+      tags: [orders]
+      summary: Lista de pedidos (BOLA, devuelve los de todos)
+      responses: {'200': {description: ok}}
+    post:
+      tags: [orders]
+      summary: Crear pedido (mass assignment / price tampering)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                product_id: {type: integer}
+                quantity: {type: integer}
+                total: {type: number}
+                status: {type: string}
+      responses: {'201': {description: created}}
+  /api/orders/{id}:
+    get:
+      tags: [orders]
+      summary: Obtener pedido (IDOR)
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses: {'200': {description: ok}}
+  /api/orders/{id}/status:
+    put:
+      tags: [orders]
+      summary: Cambiar estado (BFLA)
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses: {'200': {description: ok}}
+  /api/orders/{id}/refund:
+    post:
+      tags: [orders]
+      summary: Reembolso (sin autorizacion)
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses: {'200': {description: ok}}
+  /api/orders/{id}/invoice:
+    get:
+      tags: [orders]
+      summary: Factura (IDOR + path traversal via file)
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+        - {name: file, in: query, schema: {type: string}}
+      responses: {'200': {description: ok}}
+
+  /api/files:
+    get:
+      tags: [files]
+      summary: Leer archivo (path traversal / LFI)
+      security: []
+      parameters:
+        - {name: name, in: query, schema: {type: string}}
+      responses: {'200': {description: ok}}
+  /api/files/download:
+    get:
+      tags: [files]
+      summary: Descargar por ruta (path traversal)
+      security: []
+      parameters:
+        - {name: path, in: query, schema: {type: string}}
+      responses: {'200': {description: ok}}
+  /api/files/upload:
+    post:
+      tags: [files]
+      summary: Subida sin restriccion (CWE-434)
+      security: []
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties: {file: {type: string, format: binary}}
+      responses: {'200': {description: ok}}
+  /api/files/image:
+    get:
+      tags: [files]
+      summary: Proxy de imagen (SSRF)
+      security: []
+      parameters:
+        - {name: url, in: query, schema: {type: string}}
+      responses: {'200': {description: ok}}
+  /api/files/import:
+    post:
+      tags: [files]
+      summary: Importar XML (XXE)
+      security: []
+      requestBody:
+        content:
+          application/xml:
+            schema: {type: string}
+      responses: {'200': {description: ok}}
+  /api/files/preview:
+    get:
+      tags: [files]
+      summary: Previsualizar archivo (LFI + XSS)
+      security: []
+      parameters:
+        - {name: file, in: query, schema: {type: string}}
+      responses: {'200': {description: ok}}
+
+  /api/search:
+    get:
+      tags: [search]
+      summary: Busqueda (XSS reflejado)
+      security: []
+      parameters:
+        - {name: q, in: query, schema: {type: string}}
+      responses: {'200': {description: ok}}
+  /api/ping:
+    get:
+      tags: [search]
+      summary: Ping (inyeccion de comandos)
+      security: []
+      parameters:
+        - {name: host, in: query, schema: {type: string}}
+      responses: {'200': {description: ok}}
+  /api/dns:
+    get:
+      tags: [search]
+      summary: Resolucion DNS (inyeccion de comandos)
+      security: []
+      parameters:
+        - {name: domain, in: query, schema: {type: string}}
+      responses: {'200': {description: ok}}
+  /api/redirect:
+    get:
+      tags: [search]
+      summary: Redireccion (open redirect)
+      security: []
+      parameters:
+        - {name: url, in: query, schema: {type: string}}
+      responses: {'302': {description: redirect}}
+  /api/fetch:
+    get:
+      tags: [search]
+      summary: Fetch de URL (SSRF)
+      security: []
+      parameters:
+        - {name: url, in: query, schema: {type: string}}
+      responses: {'200': {description: ok}}
+
+  /api/admin/users:
+    get:
+      tags: [admin]
+      summary: Usuarios admin (BFLA)
+      responses: {'200': {description: ok}}
+  /api/admin/config:
+    get:
+      tags: [admin]
+      summary: Config con secretos (CWE-200)
+      responses: {'200': {description: ok}}
+  /api/admin/exec:
+    post:
+      tags: [admin]
+      summary: Ejecutar comando (RCE)
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {cmd: {type: string}}}
+      responses: {'200': {description: ok}}
+  /api/admin/logs:
+    get:
+      tags: [admin]
+      summary: Logs (path traversal)
+      parameters:
+        - {name: file, in: query, schema: {type: string}}
+      responses: {'200': {description: ok}}
+  /api/admin/sql:
+    post:
+      tags: [admin]
+      summary: SQL crudo (CWE-89 por diseno)
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {query: {type: string}}}
+      responses: {'200': {description: ok}}
+  /api/admin/backup:
+    get:
+      tags: [admin]
+      summary: Backup de la DB (CWE-200)
+      responses: {'200': {description: ok}}
+  /api/admin/debug:
+    post:
+      tags: [admin]
+      summary: Deserializacion pickle (CWE-502)
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, properties: {data: {type: string}}}
+      responses: {'200': {description: ok}}
+
+  /api/health:
+    get:
+      tags: [misc]
+      summary: Health (baseline limpio)
+      security: []
+      responses: {'200': {description: ok}}
+  /api/version:
+    get:
+      tags: [misc]
+      summary: Version (info disclosure)
+      security: []
+      responses: {'200': {description: ok}}
+  /api/feedback:
+    post:
+      tags: [misc]
+      summary: Feedback (XSS almacenado)
+      security: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {author: {type: string}, body: {type: string}}
+      responses: {'201': {description: created}}
+  /api/comments:
+    get:
+      tags: [misc]
+      summary: Comentarios (refleja XSS almacenado en HTML)
+      security: []
+      responses: {'200': {description: ok}}
